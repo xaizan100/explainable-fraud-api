@@ -1,0 +1,7 @@
+.venv/
+__pycache__/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+# The Kaggle dataset is not redistributed: download it yourself (see README).
+data/
