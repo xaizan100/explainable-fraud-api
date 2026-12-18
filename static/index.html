@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Explainable Fraud Detection API</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #fff; --ink: #1a1d23; --muted: #5d6470; --line: #e3e6eb;
+    --fraud: #c2410c; --fraud-soft: #fde8dc; --legit: #15803d; --legit-soft: #dcf3e4; --accent: #2547d0;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #111318; --card: #1a1d24; --ink: #e8eaee; --muted: #9aa1ad; --line: #2b2f38;
+      --fraud: #fb923c; --fraud-soft: #3a2418; --legit: #4ade80; --legit-soft: #16301f; --accent: #8aa2ff; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--ink); }
+  main { max-width: 1040px; margin: 0 auto; padding: 32px 20px 60px; }
+  h1 { font-size: 26px; margin: 0 0 4px; }
+  h2 { font-size: 15px; margin: 0 0 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+  p.lede { color: var(--muted); margin: 0 0 24px; max-width: 70ch; }
+  a { color: var(--accent); }
+  .grid { display: grid; grid-template-columns: 300px 1fr; gap: 20px; }
+  @media (max-width: 760px) { .grid { grid-template-columns: 1fr; } }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 18px; }
+  .stack > * + * { margin-top: 20px; }
+  button.ex { display: block; width: 100%; text-align: left; padding: 10px 12px; margin-bottom: 8px; border: 1px solid var(--line);
+    border-radius: 8px; background: transparent; color: var(--ink); cursor: pointer; font: inherit; }
+  button.ex:hover, button.ex.active { border-color: var(--accent); }
+  button.ex small { display: block; color: var(--muted); }
+  .verdict { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+  .badge { padding: 6px 12px; border-radius: 999px; font-weight: 600; }
+  .badge.flag { background: var(--fraud-soft); color: var(--fraud); }
+  .badge.ok { background: var(--legit-soft); color: var(--legit); }
+  .prob { font-size: 34px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .meter { position: relative; height: 10px; background: var(--line); border-radius: 5px; margin: 14px 0 4px; }
+  .meter > span { position: absolute; inset: 0 auto 0 0; border-radius: 5px; }
+  .meter > i { position: absolute; top: -4px; width: 2px; height: 18px; background: var(--ink); }
+  .meta { color: var(--muted); font-size: 13px; }
+  .reasons { width: 100%; border-collapse: collapse; margin-top: 8px; }
+  .reasons td { padding: 7px 0; border-bottom: 1px solid var(--line); vertical-align: middle; }
+  .reasons td.f { width: 80px; font-weight: 600; }
+  .reasons td.v { width: 90px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .reasons td.n { width: 70px; text-align: right; font-variant-numeric: tabular-nums; }
+  .bar { position: relative; height: 14px; }
+  .bar::before { content: ""; position: absolute; left: 50%; top: -4px; bottom: -4px; width: 1px; background: var(--line); }
+  .bar span { position: absolute; top: 0; height: 14px; border-radius: 3px; }
+  .summary { margin-top: 14px; padding: 10px 12px; border-left: 3px solid var(--accent); background: var(--bg); }
+  dl.kv { display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; margin: 0; font-variant-numeric: tabular-nums; }
+  dl.kv dt { color: var(--muted); }
+  dl.kv dd { margin: 0; }
+  details textarea { width: 100%; height: 220px; font: 12px/1.4 ui-monospace, Consolas, monospace; background: var(--bg);
+    color: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 8px; }
+  .btn { padding: 8px 14px; border-radius: 6px; border: 0; background: var(--accent); color: #fff; font: inherit; cursor: pointer; }
+  .err { color: var(--fraud); }
+  .muted { color: var(--muted); }
+</style>
+</head>
+<body>
+<main>
+  <h1>Explainable Fraud Detection</h1>
+  <p class="lede">A Random Forest model scores each card transaction for fraud, and SHAP explains
+    which features drove the decision. Pick a real transaction from the held-out test set, or
+    <a href="/docs">call the API yourself</a>.</p>
+
+  <div class="grid">
+    <div class="stack">
+      <section class="card">
+        <h2>Try a transaction</h2>
+        <div id="examples" class="muted">Loading…</div>
+      </section>
+      <section class="card">
+        <h2>Model</h2>
+        <dl class="kv" id="model"></dl>
+      </section>
+      <section class="card">
+        <h2>Live monitoring</h2>
+        <dl class="kv" id="monitor"></dl>
+      </section>
+    </div>
+
+    <div class="stack">
+      <section class="card" id="result"><p class="muted">Choose a transaction on the left.</p></section>
+      <section class="card">
+        <details>
+          <summary>Edit the request yourself</summary>
+          <p class="meta">V1–V28 are anonymised PCA components released with the dataset, so they have no
+            plain meaning. Try changing Amount or a strong feature such as V14 and score again.</p>
+          <textarea id="payload" spellcheck="false"></textarea>
+          <p><button class="btn" id="send">Score this transaction</button> <span id="sendErr" class="err"></span></p>
+        </details>
+      </section>
+    </div>
+  </div>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const pct = (x) => (x * 100).toFixed(1) + "%";
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+function kv(el, rows) {
+  el.innerHTML = rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("");
+}
+
+async function score(tx, actual) {
+  $("result").innerHTML = '<p class="muted">Scoring…</p>';
+  const r = await fetch("/predict", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(tx) });
+  const body = await r.json();
+  if (!r.ok) {
+    $("result").innerHTML = `<p class="err">The API rejected this request (${r.status}).</p><pre class="meta">${esc(JSON.stringify(body.detail, null, 2))}</pre>`;
+    return;
+  }
+  render(body, actual);
+  loadMonitoring();
+}
+
+function render(p, actual) {
+  const flagged = p.decision === "flag_for_review";
+  const colour = flagged ? "var(--fraud)" : "var(--legit)";
+  const reasons = p.explanation.top_reasons;
+  const maxAbs = Math.max(...reasons.map((r) => Math.abs(r.contribution)), 1e-9);
+  const rows = reasons.map((r) => {
+    const w = (Math.abs(r.contribution) / maxAbs) * 50;
+    const toFraud = r.contribution > 0;
+    const style = toFraud ? `left:50%;width:${w}%;background:var(--fraud)` : `right:50%;width:${w}%;background:var(--legit)`;
+    return `<tr><td class="f">${esc(r.feature)}</td><td class="v">${r.value.toFixed(2)}</td>
+      <td><div class="bar"><span style="${style}"></span></div></td>
+      <td class="n">${toFraud ? "+" : "−"}${Math.abs(r.contribution * 100).toFixed(1)} pts</td></tr>`;
+  }).join("");
+  $("result").innerHTML = `
+    <h2>Decision</h2>
+    <div class="verdict">
+      <span class="prob">${pct(p.fraud_probability)}</span>
+      <span class="badge ${flagged ? "flag" : "ok"}">${flagged ? "Flag for review" : "Approve"}</span>
+      ${actual ? `<span class="meta">Actually: <b>${esc(actual)}</b></span>` : ""}
+    </div>
+    <div class="meter"><span style="width:${p.fraud_probability * 100}%;background:${colour}"></span><i style="left:${p.threshold * 100}%"></i></div>
+    <div class="meta">Fraud probability · the marker is the decision threshold (${p.threshold}) · answered in ${p.latency_ms} ms</div>
+    <h2 style="margin-top:22px">Why</h2>
+    <div class="meta">Starting from the model's average score (${pct(p.explanation.base_probability)}, because it was trained on balanced data), each feature moved the score up (orange) or down (green), in percentage points.</div>
+    <table class="reasons">${rows}</table>
+    <div class="summary">${esc(p.explanation.summary)}</div>`;
+}
+
+async function loadExamples() {
+  const list = await (await fetch("/examples")).json();
+  $("examples").innerHTML = "";
+  list.forEach((e, i) => {
+    const b = document.createElement("button");
+    b.className = "ex";
+    b.innerHTML = `${esc(e.label)}<small>Amount ${e.transaction.Amount.toFixed(2)} · actually ${esc(e.actual)}</small>`;
+    b.onclick = () => {
+      document.querySelectorAll("button.ex").forEach((x) => x.classList.remove("active"));
+      b.classList.add("active");
+      $("payload").value = JSON.stringify(e.transaction, null, 2);
+      score(e.transaction, e.actual);
+    };
+    $("examples").appendChild(b);
+    if (i === 0) b.click();
+  });
+}
+
+async function loadModel() {
+  const m = await (await fetch("/model")).json();
+  const t = m.test_metrics;
+  kv($("model"), [
+    ["Version", m.model_version],
+    ["Frauds caught", `${t.confusion.tp} of ${t.confusion.tp + t.confusion.fn}`],
+    ["Precision", pct(t.precision)],
+    ["Recall", pct(t.recall)],
+    ["PR-AUC", t.pr_auc],
+    ["Test set", `${m.test_rows.toLocaleString()} transactions`],
+  ]);
+}
+
+async function loadMonitoring() {
+  const m = await (await fetch("/monitoring")).json();
+  kv($("monitor"), [
+    ["Predictions", m.stats.total_predictions],
+    ["Flag rate", m.stats.flag_rate == null ? "–" : pct(m.stats.flag_rate)],
+    ["Latency p95", m.stats.latency_ms_p95 == null ? "–" : m.stats.latency_ms_p95 + " ms"],
+    ["Input drift", m.drift.overall === "not_enough_data" ? `needs ${m.drift.min_samples} requests` : m.drift.overall],
+  ]);
+}
+
+$("send").onclick = () => {
+  $("sendErr").textContent = "";
+  let tx;
+  try { tx = JSON.parse($("payload").value); } catch { $("sendErr").textContent = "That is not valid JSON."; return; }
+  document.querySelectorAll("button.ex").forEach((x) => x.classList.remove("active"));
+  score(tx, null);
+};
+
+loadModel();
+loadExamples();
+</script>
+</body>
+</html>
