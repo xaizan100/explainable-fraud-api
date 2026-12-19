@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Explainable Fraud Detection: live demo</title>
+<meta name="description" content="A Random Forest fraud model whose every decision is explained with SHAP. Browse real test transactions and move the decision threshold.">
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #fff; --ink: #1a1d23; --muted: #5d6470; --line: #e3e6eb;
+    --fraud: #c2410c; --fraud-soft: #fde8dc; --legit: #15803d; --legit-soft: #dcf3e4; --accent: #2547d0;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #111318; --card: #1a1d24; --ink: #e8eaee; --muted: #9aa1ad; --line: #2b2f38;
+      --fraud: #fb923c; --fraud-soft: #3a2418; --legit: #4ade80; --legit-soft: #16301f; --accent: #8aa2ff; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--ink); }
+  main { max-width: 1100px; margin: 0 auto; padding: 32px 20px 60px; }
+  header { display: flex; justify-content: space-between; align-items: flex-start; gap: 20px; flex-wrap: wrap; }
+  h1 { font-size: 28px; margin: 0 0 6px; }
+  h2 { font-size: 13px; margin: 0 0 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+  p.lede { color: var(--muted); margin: 0 0 20px; max-width: 72ch; }
+  a { color: var(--accent); }
+  .links a { display: inline-block; margin-left: 14px; font-weight: 600; text-decoration: none; }
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 20px; }
+  .stat { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; }
+  .stat b { display: block; font-size: 24px; font-variant-numeric: tabular-nums; }
+  .stat span { color: var(--muted); font-size: 13px; }
+  .grid { display: grid; grid-template-columns: 330px 1fr; gap: 20px; }
+  @media (max-width: 800px) { .grid, .stats { grid-template-columns: 1fr 1fr; } .grid { grid-template-columns: 1fr; } }
+  .grid > *, .stack > * { min-width: 0; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 18px; }
+  .stack > * + * { margin-top: 20px; }
+  .filters { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+  .filters button { border: 1px solid var(--line); background: transparent; color: var(--ink); border-radius: 999px; padding: 4px 10px; font: inherit; font-size: 13px; cursor: pointer; }
+  .filters button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .list { max-height: 520px; overflow: auto; border-top: 1px solid var(--line); }
+  .row { display: grid; grid-template-columns: 1fr auto; gap: 8px; padding: 8px 6px; border-bottom: 1px solid var(--line); cursor: pointer; font-size: 14px; }
+  .row:hover, .row.on { background: var(--bg); }
+  .row small { color: var(--muted); display: block; }
+  .pill { font-size: 12px; padding: 2px 8px; border-radius: 999px; align-self: center; font-variant-numeric: tabular-nums; }
+  .pill.flag { background: var(--fraud-soft); color: var(--fraud); }
+  .pill.ok { background: var(--legit-soft); color: var(--legit); }
+  .verdict { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+  .prob { font-size: 36px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .badge { padding: 6px 12px; border-radius: 999px; font-weight: 600; }
+  .badge.flag { background: var(--fraud-soft); color: var(--fraud); }
+  .badge.ok { background: var(--legit-soft); color: var(--legit); }
+  .tag { font-size: 13px; color: var(--muted); }
+  .tag b.bad { color: var(--fraud); }
+  .meter { position: relative; height: 10px; background: var(--line); border-radius: 5px; margin: 14px 0 4px; }
+  .meter > span { position: absolute; inset: 0 auto 0 0; border-radius: 5px; }
+  .meter > i { position: absolute; top: -4px; width: 2px; height: 18px; background: var(--ink); }
+  .meta { color: var(--muted); font-size: 13px; }
+  table.reasons { width: 100%; border-collapse: collapse; margin-top: 8px; }
+  .reasons td { padding: 6px 0; border-bottom: 1px solid var(--line); vertical-align: middle; font-size: 14px; }
+  .reasons td.f { width: 92px; font-weight: 600; }
+  .reasons td.v { width: 84px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .reasons td.n { width: 76px; text-align: right; font-variant-numeric: tabular-nums; }
+  .bar { position: relative; height: 14px; }
+  .bar::before { content: ""; position: absolute; left: 50%; top: -4px; bottom: -4px; width: 1px; background: var(--line); }
+  .bar span { position: absolute; top: 0; height: 14px; border-radius: 3px; }
+  .summary { margin-top: 14px; padding: 10px 12px; border-left: 3px solid var(--accent); background: var(--bg); }
+  input[type=range] { width: 100%; accent-color: var(--accent); }
+  .tradeoff { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-top: 12px; }
+  .tradeoff div { background: var(--bg); border-radius: 8px; padding: 10px; }
+  .tradeoff b { display: block; font-size: 20px; font-variant-numeric: tabular-nums; }
+  .tradeoff span { font-size: 12px; color: var(--muted); }
+  pre { background: var(--bg); border-radius: 8px; padding: 12px; overflow: auto; font: 12px/1.45 ui-monospace, Consolas, monospace; margin: 0; }
+  footer { margin-top: 28px; color: var(--muted); font-size: 13px; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div>
+      <h1>Explainable Fraud Detection</h1>
+      <p class="lede">A Random Forest model flags card transactions as possible fraud, and SHAP explains
+        <em>why</em> for every single decision. Browse real transactions the model never saw in training,
+        and move the decision threshold to see the trade-off between catching fraud and raising false alarms.</p>
+    </div>
+    <div class="links">
+      <a href="https://github.com/xaizan100/explainable-fraud-api">Code on GitHub →</a>
+      <a href="https://github.com/xaizan100/explainable-fraud-api/blob/main/MODEL_CARD.md">Model card →</a>
+    </div>
+  </header>
+
+  <div class="stats" id="stats"></div>
+
+  <div class="grid">
+    <section class="card">
+      <h2>Test transactions</h2>
+      <div class="filters" id="filters"></div>
+      <div class="list" id="list"></div>
+      <p class="meta" id="listNote"></p>
+    </section>
+
+    <div class="stack">
+      <section class="card" id="result"></section>
+      <section class="card">
+        <h2>Decision threshold</h2>
+        <p class="meta">Anything scoring at or above the threshold is flagged. These numbers are for the full test
+          set: <span id="testSize"></span>.</p>
+        <input type="range" id="thr" min="0.01" max="0.99" step="0.01" value="0.5" aria-label="Decision threshold">
+        <div class="tradeoff" id="tradeoff"></div>
+      </section>
+      <section class="card">
+        <h2>The same answer from the API</h2>
+        <p class="meta">This is the response <code>POST /predict</code> returns for the selected transaction. The API
+          runs in Docker: see the README.</p>
+        <pre id="json"></pre>
+      </section>
+    </div>
+  </div>
+
+  <footer>
+    This page is static: it shows outputs the served model produced for held-out test transactions (every test fraud,
+    every false alarm at the default threshold, and 150 random legitimate ones). V1–V28 are anonymised PCA components released with the
+    <a href="https://www.kaggle.com/datasets/mlg-ulb/creditcardfraud">Kaggle dataset</a>, so they have no plain meaning.
+    Built by Faizan Ahmad, following on from a BEng final-year project on explainable ML.
+  </footer>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const pct = (x, d = 1) => (x * 100).toFixed(d) + "%";
+let D, threshold = 0.5, filter = "all", selected = null;
+
+const FILTERS = [
+  ["all", "All"],
+  ["caught", "Caught fraud"],
+  ["missed", "Missed fraud"],
+  ["alarm", "False alarms"],
+  ["legit", "Legitimate"],
+];
+
+function kind(t) {
+  const flagged = t.p >= threshold;
+  if (t.actual === "fraud") return flagged ? "caught" : "missed";
+  return flagged ? "alarm" : "legit";
+}
+
+function renderStats() {
+  const m = D.test_metrics;
+  $("stats").innerHTML = [
+    [`${m.confusion.tp} / ${m.confusion.tp + m.confusion.fn}`, "test frauds caught"],
+    [pct(m.precision), "precision (flags that were fraud)"],
+    [m.pr_auc.toFixed(3), "PR-AUC"],
+    [D.test_rows.toLocaleString(), "unseen test transactions"],
+  ].map(([b, s]) => `<div class="stat"><b>${b}</b><span>${s}</span></div>`).join("");
+  $("testSize").textContent = `${D.test_rows.toLocaleString()} transactions, ${D.test_frauds} of them fraud`;
+}
+
+function renderFilters() {
+  const counts = { all: D.transactions.length };
+  D.transactions.forEach((t) => { const k = kind(t); counts[k] = (counts[k] || 0) + 1; });
+  $("filters").innerHTML = FILTERS.map(([k, label]) =>
+    `<button data-k="${k}" class="${k === filter ? "on" : ""}">${label} (${counts[k] || 0})</button>`).join("");
+  $("filters").querySelectorAll("button").forEach((b) => b.onclick = () => { filter = b.dataset.k; renderList(); renderFilters(); });
+}
+
+function renderList() {
+  const rows = D.transactions.filter((t) => filter === "all" || kind(t) === filter).sort((a, b) => b.p - a.p);
+  const amountIdx = D.features.indexOf("Amount");
+  $("list").innerHTML = rows.map((t) => {
+    const flagged = t.p >= threshold;
+    return `<div class="row ${selected === t ? "on" : ""}" data-id="${t.id}">
+      <div>Amount ${t.x[amountIdx].toFixed(2)}<small>#${t.id} · actually ${t.actual}</small></div>
+      <span class="pill ${flagged ? "flag" : "ok"}">${pct(t.p, 0)}</span></div>`;
+  }).join("") || '<p class="meta" style="padding:8px">None at this threshold.</p>';
+  $("list").querySelectorAll(".row").forEach((r) => r.onclick = () => {
+    select(D.transactions.find((t) => t.id === +r.dataset.id));
+  });
+  $("listNote").textContent = "Sorted by fraud score, highest first.";
+}
+
+function reasonsFor(t, n) {
+  return t.shap.map((v, i) => ({ feature: D.features[i], value: t.x[i], contribution: v }))
+    .sort((a, b) => Math.abs(b.contribution) - Math.abs(a.contribution)).slice(0, n);
+}
+
+function select(t) {
+  selected = t;
+  const flagged = t.p >= threshold;
+  const colour = flagged ? "var(--fraud)" : "var(--legit)";
+  const reasons = reasonsFor(t, 8);
+  const maxAbs = Math.max(...reasons.map((r) => Math.abs(r.contribution)), 1e-9);
+  const k = kind(t);
+  const outcome = { caught: "correct: fraud caught", missed: '<b class="bad">wrong: fraud missed</b>',
+    alarm: '<b class="bad">wrong: false alarm</b>', legit: "correct: legitimate approved" }[k];
+  const rows = reasons.map((r) => {
+    const w = (Math.abs(r.contribution) / maxAbs) * 50;
+    const up = r.contribution > 0;
+    const style = up ? `left:50%;width:${w}%;background:var(--fraud)` : `right:50%;width:${w}%;background:var(--legit)`;
+    return `<tr><td class="f">${r.feature}</td><td class="v">${r.value.toFixed(2)}</td>
+      <td><div class="bar"><span style="${style}"></span></div></td>
+      <td class="n">${up ? "+" : "−"}${Math.abs(r.contribution * 100).toFixed(1)} pts</td></tr>`;
+  }).join("");
+  const top3 = reasons.slice(0, 3).map((r) => `${r.feature} (pushed it towards ${r.contribution > 0 ? "fraud" : "legitimate"})`);
+  const summary = "The strongest factors behind this decision were " + top3.join(", ") + ".";
+  $("result").innerHTML = `
+    <h2>Transaction #${t.id}</h2>
+    <div class="verdict">
+      <span class="prob">${pct(t.p)}</span>
+      <span class="badge ${flagged ? "flag" : "ok"}">${flagged ? "Flag for review" : "Approve"}</span>
+      <span class="tag">Actually ${t.actual}: ${outcome}</span>
+    </div>
+    <div class="meter"><span style="width:${t.p * 100}%;background:${colour}"></span><i style="left:${threshold * 100}%"></i></div>
+    <div class="meta">Fraud score; the marker is the current threshold (${threshold.toFixed(2)})</div>
+    <h2 style="margin-top:22px">Why the model decided this</h2>
+    <div class="meta">Starting from the model's average score (${pct(D.base_probability)}, because it was trained on balanced data),
+      each feature pushed the score up (orange) or down (green). The 8 largest effects, in percentage points:</div>
+    <table class="reasons">${rows}</table>
+    <div class="summary">${summary}</div>`;
+  const api = {
+    fraud_probability: t.p,
+    decision: flagged ? "flag_for_review" : "approve",
+    threshold: +threshold.toFixed(2),
+    explanation: {
+      base_probability: D.base_probability,
+      top_reasons: reasonsFor(t, 5).map((r) => ({ feature: r.feature, value: r.value, contribution: +r.contribution.toFixed(4),
+        direction: r.contribution > 0 ? "towards_fraud" : "towards_legitimate" })),
+      summary,
+    },
+    model_version: D.model_version,
+  };
+  $("json").textContent = JSON.stringify(api, null, 2);
+  document.querySelectorAll(".row").forEach((r) => r.classList.toggle("on", +r.dataset.id === t.id));
+}
+
+function renderTradeoff() {
+  const row = D.thresholds.reduce((best, r) => Math.abs(r.t - threshold) < Math.abs(best.t - threshold) ? r : best);
+  const precision = row.tp + row.fp ? row.tp / (row.tp + row.fp) : 0;
+  $("tradeoff").innerHTML = [
+    [threshold.toFixed(2), "threshold"],
+    [`${row.tp} / ${row.tp + row.fn}`, "frauds caught"],
+    [row.fp.toLocaleString(), "false alarms"],
+    [pct(precision), "precision"],
+  ].map(([b, s]) => `<div><b>${b}</b><span>${s}</span></div>`).join("");
+}
+
+$("thr").oninput = (e) => {
+  threshold = +e.target.value;
+  renderTradeoff(); renderFilters(); renderList();
+  if (selected) select(selected);
+};
+
+fetch("data.json").then((r) => r.json()).then((data) => {
+  D = data;
+  renderStats(); renderFilters(); renderList(); renderTradeoff();
+  select(D.transactions.filter((t) => t.actual === "fraud").sort((a, b) => b.p - a.p)[0]);
+}).catch(() => { $("result").innerHTML = '<p class="meta">Could not load the demo data.</p>'; });
+</script>
+</body>
+</html>

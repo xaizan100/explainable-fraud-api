@@ -11,7 +11,9 @@ POST /predict  ->  { "fraud_probability": 1.0, "decision": "flag_for_review",
                      "explanation": { "top_reasons": [ { "feature": "V14", "contribution": +0.151 }, ... ] } }
 ```
 
-**Live demo:** _link added after deployment_ · **API docs:** `/docs` on any running instance
+**[Live demo â†’](https://xaizan100.github.io/explainable-fraud-api/)** Browse real test transactions,
+see why each was flagged or approved, and move the decision threshold.
+Â· **API docs:** `/docs` on any running instance Â· **[Design notes](docs/DESIGN.md)** Â· **[Model card](MODEL_CARD.md)**
 
 ## Highlights
 - **Reproducible:** one command rebuilds the model from raw data. It is checked to make
@@ -24,19 +26,19 @@ POST /predict  ->  { "fraud_probability": 1.0, "decision": "flag_for_review",
 - **Monitored:** `/monitoring` reports request volume, flag rate, p50/p95 latency and
   per-feature input drift (Population Stability Index, PSI).
 - **Shippable:** pinned dependencies, a small Docker image running as a non-root user with a
-  health check, and GitHub Actions that run linting, 24 tests and a container smoke test.
+  health check, and GitHub Actions that run linting, 27 tests and a container smoke test.
 - **Honest:** the [model card](MODEL_CARD.md) covers limitations. The demo deliberately
   includes a fraud the model misses.
 
 ## Architecture
 ```
-            ┌──────────── src/fraud_api ─────────────┐
-request ──> │ api.py      HTTP routes, OpenAPI docs   │
-            │ schemas.py  validation (Pydantic)       │
-            │ service.py  load artifacts, score ──────┼──> pipeline.py  scaling (shared with training)
-            │                                  ───────┼──> explain.py   SHAP TreeExplainer
-            │                                  ───────┼──> monitoring.py drift (PSI), latency
-            └─────────────────────────────────────────┘
+            â”Œâ”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ src/fraud_api â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”
+request â”€â”€> â”‚ api.py      HTTP routes, OpenAPI docs   â”‚
+            â”‚ schemas.py  validation (Pydantic)       â”‚
+            â”‚ service.py  load artifacts, score â”€â”€â”€â”€â”€â”€â”¼â”€â”€> pipeline.py  scaling (shared with training)
+            â”‚                                  â”€â”€â”€â”€â”€â”€â”€â”¼â”€â”€> explain.py   SHAP TreeExplainer
+            â”‚                                  â”€â”€â”€â”€â”€â”€â”€â”¼â”€â”€> monitoring.py drift (PSI), latency
+            â””â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”˜
 train.py: raw CSV -> split -> scale -> SMOTE -> Random Forest -> artifacts/
 ```
 
@@ -95,7 +97,15 @@ The comparison comes from the original research. Only the best model is rebuilt 
 - Monitoring is held in memory, so it resets on restart. That's fine for a single-instance
   demo; production would export to Prometheus.
 
-See [MODEL_CARD.md](MODEL_CARD.md) for data, limitations and intended use.
+More in [docs/DESIGN.md](docs/DESIGN.md). See [MODEL_CARD.md](MODEL_CARD.md) for data,
+limitations and intended use.
+
+## Live demo site
+`site/` is a static page deployed to GitHub Pages by `.github/workflows/pages.yml`. Its data
+comes from the real model:
+```bash
+python scripts/build_static_demo.py --data data/creditcard.csv
+```
 
 ## Background
 Built by Faizan Ahmad as a follow-on to the BEng Computer Science final-year project
