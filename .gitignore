@@ -5,3 +5,4 @@ __pycache__/
 .ruff_cache/
 # The Kaggle dataset is not redistributed: download it yourself (see README).
 data/
+build/
