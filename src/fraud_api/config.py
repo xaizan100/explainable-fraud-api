@@ -3,7 +3,10 @@
 import os
 from pathlib import Path
 
-PROJECT_ROOT = Path(__file__).resolve().parents[2]
+# Folder that holds artifacts/ and static/. Defaults to the repo root, which is
+# right for an editable install; a normal install (as in Docker) puts this file
+# in site-packages, so the Dockerfile sets FRAUD_HOME explicitly.
+PROJECT_ROOT = Path(os.environ.get("FRAUD_HOME", Path(__file__).resolve().parents[2]))
 ARTIFACTS_DIR = Path(os.environ.get("FRAUD_ARTIFACTS_DIR", PROJECT_ROOT / "artifacts"))
 STATIC_DIR = PROJECT_ROOT / "static"
 
