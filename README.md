@@ -13,7 +13,7 @@ POST /predict  ->  { "fraud_probability": 1.0, "decision": "flag_for_review",
 
 **[Live demo â†’](https://xaizan100.github.io/explainable-fraud-api/)** Browse real test transactions,
 see why each was flagged or approved, and move the decision threshold.
-Â· **API docs:** `/docs` on any running instance Â· **[Design notes](docs/DESIGN.md)** Â· **[Model card](MODEL_CARD.md)**
+· **API docs:** `/docs` on any running instance · **[Design notes](docs/DESIGN.md)** · **[Model card](MODEL_CARD.md)**
 
 ## Highlights
 - **Reproducible:** one command rebuilds the model from raw data. It is checked to make
